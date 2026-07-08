@@ -1,0 +1,574 @@
+openapi: "3.0.0"
+info:
+  title: "Telecom AI Customer Support Agent API"
+  description: |
+    API schema for the Telecom AI Agent powered by Amazon Bedrock (Claude 3 Haiku).
+    
+    This agent handles: plan management, data usage, troubleshooting, service requests,
+    and account information for a telecom provider POC.
+
+    STRICT RULE: Agent must always call these APIs. Never respond from memory.
+    All data returned is authoritative and must be presented as-is.
+  version: "1.0.0"
+  contact:
+    name: Telecom AI Support
+    email: ai-support@telecom.com
+
+servers:
+  - url: https://api.telecom.com/v1
+    description: Production API
+
+paths:
+
+  /get-plan:
+    get:
+      summary: "Get Current Plan"
+      description: |
+        Retrieves the current active plan for a given phone number.
+        Use when: customer asks "what plan am I on", "show my plan", "my current plan details".
+        Always call this before suggesting upgrades.
+      operationId: "getPlan"
+      parameters:
+        - name: phone_number
+          in: query
+          required: true
+          description: "Customer phone number (10 or 11 digits, with or without country code)"
+          schema:
+            type: string
+            example: "4155550101"
+      responses:
+        "200":
+          description: "Current plan details returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  phone:
+                    type: string
+                  customer_name:
+                    type: string
+                  current_plan:
+                    type: object
+                    properties:
+                      plan_id: { type: string }
+                      name: { type: string }
+                      data: { type: string }
+                      voice: { type: string }
+                      price_usd: { type: number }
+                      features: { type: array, items: { type: string } }
+                  plan_dates:
+                    type: object
+                  available_upgrades:
+                    type: array
+                    items: { type: string }
+                  available_downgrades:
+                    type: array
+                    items: { type: string }
+        "400":
+          description: "Invalid phone number format"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Account suspended"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Phone number not found in system"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /list-plans:
+    get:
+      summary: "List All Available Plans"
+      description: |
+        Returns all telecom plans available. Optional tier filter.
+        Use when: customer asks "what plans are available", "show me plans", "what can I upgrade to".
+        Pass current_plan_id if known to mark which plan they're on.
+      operationId: "listPlans"
+      parameters:
+        - name: tier
+          in: query
+          required: false
+          description: "Filter by plan tier: basic, standard, pro, unlimited, prepaid"
+          schema:
+            type: string
+            enum: [basic, standard, pro, unlimited, prepaid]
+        - name: current_plan_id
+          in: query
+          required: false
+          description: "Customer's current plan ID to mark it in the list"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "List of plans returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  total_plans:
+                    type: integer
+                  plans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        plan_id: { type: string }
+                        name: { type: string }
+                        data: { type: string }
+                        price_usd: { type: number }
+                        features: { type: array, items: { type: string } }
+                        is_current: { type: boolean }
+
+  /change-plan:
+    post:
+      summary: "Change Plan (Upgrade or Downgrade)"
+      description: |
+        Upgrades or downgrades a customer's plan. Validates eligibility automatically.
+        Use when: customer asks to "upgrade", "downgrade", "switch to", "change my plan".
+        Always confirm details with the customer before calling this API.
+        Requires both phone_number and new_plan_id.
+      operationId: "changePlan"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number, new_plan_id]
+              properties:
+                phone_number:
+                  type: string
+                  description: "Customer's phone number"
+                  example: "4155550101"
+                new_plan_id:
+                  type: string
+                  description: "Target plan ID (e.g., PLAN_PRO_5G, PLAN_UNLIMITED)"
+                  example: "PLAN_PRO_5G"
+      responses:
+        "200":
+          description: "Plan changed successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  change_type: { type: string, enum: [upgrade, downgrade] }
+                  previous_plan: { type: object }
+                  new_plan: { type: object }
+                  price_adjustment_usd: { type: number }
+                  confirmation_id: { type: string }
+        "400":
+          description: "Missing or invalid parameters"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "402":
+          description: "Outstanding balance must be cleared first"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Account suspended or change not eligible"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "User or plan not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Already on requested plan"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /check-usage:
+    get:
+      summary: "Check Data and Usage"
+      description: |
+        Returns current billing period usage: data, voice, SMS, overages.
+        Use when: customer asks "how much data left", "my usage", "data balance",
+        "am I throttled", "how many minutes used".
+        Always include alerts section when responding to the customer.
+      operationId: "checkUsage"
+      parameters:
+        - name: phone_number
+          in: query
+          required: true
+          description: "Customer phone number"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Usage data returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  phone: { type: string }
+                  customer_name: { type: string }
+                  billing_period: { type: string }
+                  data_usage:
+                    type: object
+                    properties:
+                      total: { type: string }
+                      used: { type: string }
+                      remaining: { type: string }
+                      usage_percent: { type: string }
+                      throttled: { type: boolean }
+                  voice_usage: { type: object }
+                  sms_usage: { type: object }
+                  overage_charges_usd: { type: number }
+                  alerts:
+                    type: array
+                    items: { type: string }
+        "400":
+          description: "Invalid phone number"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "User not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /troubleshoot:
+    get:
+      summary: "Diagnose Connectivity Issue"
+      description: |
+        Runs automated diagnostics for network or connectivity issues.
+        Use when: "no internet", "slow connection", "SIM not working", "calls dropping",
+        "network down in my area".
+        Try to collect issue_type and area_code for accurate diagnosis.
+        If auto_fixable=true, share resolution steps. Otherwise, suggest raising a ticket.
+      operationId: "troubleshoot"
+      parameters:
+        - name: phone_number
+          in: query
+          required: true
+          description: "Customer phone number"
+          schema:
+            type: string
+        - name: issue_type
+          in: query
+          required: false
+          description: "Type of issue: no_internet, slow_speed, network_outage, sim_issue, call_drops, other"
+          schema:
+            type: string
+            enum: [no_internet, slow_speed, network_outage, sim_issue, call_drops, other]
+        - name: area_code
+          in: query
+          required: false
+          description: "Customer's ZIP/area code for outage lookup (e.g., '94102')"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Diagnostic results returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  issue_type: { type: string }
+                  root_cause: { type: string }
+                  severity: { type: string, enum: [low, medium, high] }
+                  auto_fixable: { type: boolean }
+                  diagnostics:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        check: { type: string }
+                        result: { type: string }
+                        detail: { type: string }
+                  resolution_steps:
+                    type: array
+                    items: { type: string }
+                  recommendations:
+                    type: array
+                    items: { type: string }
+                  create_ticket_suggested: { type: boolean }
+
+  /raise-ticket:
+    post:
+      summary: "Raise Support Ticket"
+      description: |
+        Creates a new support complaint/ticket for a customer.
+        Use when: customer wants to "raise a complaint", "report an issue", "open a ticket",
+        troubleshoot fails and ticket is suggested.
+        Collect phone_number, issue_type, and description before calling.
+        Prevents duplicate tickets for same issue type.
+      operationId: "raiseTicket"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number, description]
+              properties:
+                phone_number:
+                  type: string
+                  description: "Customer's phone number"
+                issue_type:
+                  type: string
+                  description: "Type: no_internet, slow_speed, network_outage, sim_issue, billing_dispute, plan_issue, other"
+                  enum: [no_internet, slow_speed, network_outage, sim_issue, billing_dispute, plan_issue, other]
+                  default: "other"
+                description:
+                  type: string
+                  description: "Detailed description of the issue (min 10 characters)"
+                  minLength: 10
+      responses:
+        "201":
+          description: "Ticket created successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  ticket:
+                    type: object
+                    properties:
+                      ticket_id: { type: string }
+                      type: { type: string }
+                      priority: { type: string }
+                      status: { type: string }
+                      expected_resolution: { type: string }
+                  next_steps:
+                    type: array
+                    items: { type: string }
+        "400":
+          description: "Missing parameters or description too short"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "User not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Duplicate ticket already exists for this issue"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /track-ticket:
+    get:
+      summary: "Track Support Ticket"
+      description: |
+        Retrieves current status and details of an existing support ticket.
+        Use when: "track my ticket", "what's the status of TKT-XXXXXXXX", "check my complaint".
+        Ticket ID is required. Phone number is optional for verification.
+      operationId: "trackTicket"
+      parameters:
+        - name: ticket_id
+          in: query
+          required: true
+          description: "Ticket ID (format: TKT-XXXXXXXX)"
+          schema:
+            type: string
+            example: "TKT-20240002"
+        - name: phone_number
+          in: query
+          required: false
+          description: "Phone number for identity verification (optional)"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Ticket details returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  ticket_id: { type: string }
+                  ticket_status:
+                    type: string
+                    enum: [open, in_progress, resolved, closed]
+                  status_message: { type: string }
+                  details: { type: object }
+                  escalation_available: { type: boolean }
+        "403":
+          description: "Phone number doesn't match ticket"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Ticket not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /resolve-ticket:
+    post:
+      summary: "Close / Resolve a Support Ticket"
+      description: |
+        Marks a support ticket as closed by the customer.
+        Use when: "my issue is fixed", "close my ticket", "resolve ticket TKT-XXXXXXXX".
+        Requires ticket_id and phone_number. Optional satisfaction score (1-5).
+        Will error if ticket is already closed.
+      operationId: "resolveTicket"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket_id, phone_number]
+              properties:
+                ticket_id:
+                  type: string
+                  description: "Ticket ID to close"
+                  example: "TKT-20240002"
+                phone_number:
+                  type: string
+                  description: "Customer phone for verification"
+                satisfaction_score:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  description: "Optional rating 1-5 (1=Very Poor, 5=Excellent)"
+      responses:
+        "200":
+          description: "Ticket closed successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  message: { type: string }
+                  ticket_id: { type: string }
+                  closed_at: { type: string }
+                  satisfaction_score: { type: integer }
+        "403":
+          description: "Unauthorized — phone mismatch"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Ticket not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Ticket already closed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /account-info:
+    get:
+      summary: "Get Full Account Information"
+      description: |
+        Returns comprehensive account, billing, plan, and ticket info.
+        Use when: "show my account", "billing details", "account summary", "my profile",
+        "what's my outstanding balance", "when does my plan expire".
+        Returns alerts for suspended accounts or near-expiry plans.
+      operationId: "accountInfo"
+      parameters:
+        - name: phone_number
+          in: query
+          required: true
+          description: "Customer phone number"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Account information returned"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  account:
+                    type: object
+                    properties:
+                      account_id: { type: string }
+                      name: { type: string }
+                      phone: { type: string }
+                      email: { type: string }
+                      status: { type: string }
+                      loyalty_points: { type: integer }
+                      join_date: { type: string }
+                  billing:
+                    type: object
+                    properties:
+                      auto_pay: { type: boolean }
+                      outstanding_balance_usd: { type: number }
+                      total_due_usd: { type: number }
+                  active_tickets: { type: integer }
+                  alerts:
+                    type: array
+                    items: { type: string }
+        "400":
+          description: "Invalid phone number"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Account not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "error"
+        code:
+          type: string
+          description: "Machine-readable error code"
+          example: "USER_NOT_FOUND"
+        message:
+          type: string
+          description: "Human-readable error description"
+          example: "No account found for +14155550999."

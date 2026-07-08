@@ -1,0 +1,313 @@
+openapi: "3.0.0"
+info:
+  title: "Grand Azure Hotel Booking Agent API"
+  description: |
+    API schema for the Grand Azure Hotel Booking Agent powered by Amazon Bedrock.
+    Supports availability checks, bookings, cancellations, hotel info, and customer queries.
+  version: "1.0.0"
+
+paths:
+  /check-availability:
+    get:
+      summary: "Check Room Availability"
+      description: |
+        Checks room availability at Grand Azure Hotel for specified dates.
+        Returns available room types with pricing. Optionally filter by room type.
+        Use this when customers ask about available rooms, room prices, or want to plan a stay.
+      operationId: "checkAvailability"
+      parameters:
+        - name: check_in_date
+          in: query
+          required: true
+          description: "Check-in date in YYYY-MM-DD format (e.g., 2026-05-01)"
+          schema:
+            type: string
+        - name: check_out_date
+          in: query
+          required: true
+          description: "Check-out date in YYYY-MM-DD format (e.g., 2026-05-05)"
+          schema:
+            type: string
+        - name: guests
+          in: query
+          required: false
+          description: "Number of guests (default: 2, max: 4)"
+          schema:
+            type: integer
+            default: 2
+        - name: room_type
+          in: query
+          required: false
+          description: |
+            Specific room type to check. Options: standard_king, deluxe_ocean,
+            family_suite, presidential_suite, standard_double. Leave empty for all types.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Availability results returned successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  check_in:
+                    type: string
+                  check_out:
+                    type: string
+                  nights:
+                    type: integer
+                  rooms:
+                    type: array
+                  message:
+                    type: string
+        "400":
+          description: "Invalid input (bad dates, guest count)"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  message:
+                    type: string
+
+  /book-room:
+      get:
+        summary: "Create a Hotel Booking"
+        description: |
+          Creates a confirmed hotel room booking.
+          Extract all parameters from user input and call this API.
+        operationId: "bookRoom"
+        parameters:
+          - name: guest_name
+            in: query
+            required: true
+            description: "Full name of the primary guest"
+            schema:
+              type: string
+    
+          - name: email
+            in: query
+            required: true
+            description: "Guest email address"
+            schema:
+              type: string
+    
+          - name: phone
+            in: query
+            required: false
+            description: "Guest phone number"
+            schema:
+              type: string
+    
+          - name: room_type
+            in: query
+            required: true
+            description: "Room type (standard_king, deluxe_ocean, etc.)"
+            schema:
+              type: string
+    
+          - name: check_in_date
+            in: query
+            required: true
+            description: "Check-in date YYYY-MM-DD"
+            schema:
+              type: string
+    
+          - name: check_out_date
+            in: query
+            required: true
+            description: "Check-out date YYYY-MM-DD"
+            schema:
+              type: string
+    
+          - name: guests
+            in: query
+            required: false
+            description: "Number of guests"
+            schema:
+              type: integer
+              default: 2
+    
+          - name: special_requests
+            in: query
+            required: false
+            description: "Special requests"
+            schema:
+              type: string
+    
+        responses:
+          "200":
+            description: "Booking created successfully"
+            content:
+              application/json:
+                schema:
+                  type: object
+  
+  /get-booking:
+      get:
+        summary: "Get Booking Details"
+        description: |
+          Retrieves full details of an existing booking using the booking ID.
+          Optionally verify with guest email for security. Use when guests ask about
+          their reservation status, check-in times, or booking details.
+        operationId: "getBookingDetails"
+        parameters:
+          - name: booking_id
+            in: query
+            required: true
+            description: "Booking ID in format BKxxxxxx (e.g., BK100001)"
+            schema:
+              type: string
+          - name: email
+            in: query
+            required: false
+            description: "Guest email for identity verification (optional but recommended)"
+            schema:
+              type: string
+        responses:
+          "200":
+            description: "Booking details returned"
+            content:
+              application/json:
+                schema:
+                  type: object
+          "404":
+            description: "Booking not found"
+            content:
+              application/json:
+                schema:
+                  type: object
+          "403":
+            description: "Email verification failed"
+            content:
+              application/json:
+                schema:
+                  type: object
+
+  /cancel-booking:
+    post:
+      summary: "Cancel a Hotel Booking"
+      description: |
+        Cancels an existing hotel booking. Enforces cancellation policy:
+        - Free cancellation if cancelled 48+ hours before check-in
+        - 1-night penalty fee if cancelled within 48 hours
+        Requires both booking ID and guest email for security verification.
+        Always inform the guest of the refund policy before proceeding.
+      operationId: "cancelBooking"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - booking_id
+                - email
+              properties:
+                booking_id:
+                  type: string
+                  description: "Booking ID to cancel (format: BKxxxxxx)"
+                email:
+                  type: string
+                  description: "Guest email for identity verification"
+                reason:
+                  type: string
+                  description: "Cancellation reason (optional)"
+      responses:
+        "200":
+          description: "Booking cancelled and refund information returned"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: "Cannot cancel (already cancelled, past check-in, missing fields)"
+          content:
+            application/json:
+              schema:
+                type: object
+        "403":
+          description: "Email verification failed"
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          description: "Booking not found"
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /hotel-info:
+    get:
+      summary: "Get Hotel Information"
+      description: |
+        Returns detailed information about Grand Azure Hotel including amenities,
+        policies, room types, and contact details. Use for general hotel questions.
+      operationId: "getHotelInfo"
+      parameters:
+        - name: info_type
+          in: query
+          required: false
+          description: |
+            Type of info to retrieve:
+            - general: Overview, highlights, contact
+            - amenities: Full list of hotel amenities
+            - policies: Cancellation, pet, smoking, payment policies
+            - rooms: All room types with pricing
+            - contact: Address, phone, email, check-in/out times
+          schema:
+            type: string
+            enum: [general, amenities, policies, rooms, contact]
+            default: general
+      responses:
+        "200":
+          description: "Hotel information returned"
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /customer-query:
+    get:
+      summary: "Handle Customer FAQ"
+      description: |
+        Answers common customer questions using the FAQ knowledge base.
+        Topics include: wifi, parking, airport shuttle, restaurants, spa, pool,
+        gym, breakfast, check-in procedures, check-out procedures.
+        Use this for specific operational questions not covered by hotel-info.
+      operationId: "handleCustomerQuery"
+      parameters:
+        - name: topic
+          in: query
+          required: false
+          description: |
+            FAQ topic keyword. Options: wifi, parking, airport, restaurant,
+            spa, pool, gym, breakfast, checkout, checkin
+          schema:
+            type: string
+        - name: query
+          in: query
+          required: false
+          description: "Free-form customer question for keyword matching"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Answer returned or escalation suggested"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: "No topic or query provided"
+          content:
+            application/json:
+              schema:
+                type: object

@@ -1,0 +1,3401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="120">
+<title>NexusOps — UAT Environment Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+/* ─── DESIGN TOKENS ──────────────────────────────────────────────────────── */
+:root {
+  /* Foundations */
+  --bg-canvas:     #080C14;
+  --bg-sidebar:    #0A0F1A;
+  --bg-panel:      #0D1421;
+  --bg-panel-hi:   #111827;
+  --bg-card:       #0F1929;
+  --bg-card-hover: #152035;
+  --bg-input:      #0D1421;
+
+  /* Borders */
+  --bd-subtle:     rgba(255,255,255,.055);
+  --bd-default:    rgba(255,255,255,.09);
+  --bd-strong:     rgba(255,255,255,.15);
+
+  /* Text */
+  --tx-primary:    #EEF2F8;
+  --tx-secondary:  #7A8FA8;
+  --tx-muted:      #3D4F66;
+  --tx-inverse:    #080C14;
+
+  /* System accent — cobalt */
+  --ac:            #2B6FE6;
+  --ac-dim:        rgba(43,111,230,.12);
+  --ac-glow:       rgba(43,111,230,.30);
+  --ac-light:      #5B9AFF;
+
+  /* Status — emerald */
+  --ok:            #10B76A;
+  --ok-dim:        rgba(16,183,106,.10);
+  --ok-ring:       rgba(16,183,106,.28);
+  --ok-mid:        #0D9558;
+
+  /* Status — amber */
+  --wa:            #F59B1E;
+  --wa-dim:        rgba(245,155,30,.10);
+  --wa-ring:       rgba(245,155,30,.28);
+
+  /* Status — crimson */
+  --cr:            #E03E3E;
+  --cr-dim:        rgba(224,62,62,.10);
+  --cr-ring:       rgba(224,62,62,.28);
+  --cr-bright:     #FF5252;
+
+  /* Gradients */
+  --grad-header:   linear-gradient(135deg, #0D1B3E 0%, #0A1428 50%, #080C14 100%);
+  --grad-accent:   linear-gradient(135deg, #2B6FE6 0%, #1A4FA8 100%);
+  --grad-ok:       linear-gradient(135deg, #10B76A 0%, #0D9558 100%);
+  --grad-wa:       linear-gradient(135deg, #F59B1E 0%, #D4810A 100%);
+  --grad-cr:       linear-gradient(135deg, #E03E3E 0%, #B82E2E 100%);
+
+  /* Type */
+  --font-ui:   'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Fira Code', monospace;
+
+  /* Radii */
+  --r-xs:  4px;
+  --r-sm:  6px;
+  --r-md:  10px;
+  --r-lg:  14px;
+  --r-xl:  18px;
+
+  /* Sidebar */
+  --sidebar-w: 220px;
+}
+
+/* ─── RESET ──────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; scroll-behavior: smooth; }
+body {
+  background: var(--bg-canvas);
+  color: var(--tx-primary);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  display: flex;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: inherit; cursor: pointer; }
+a { text-decoration: none; color: inherit; }
+
+/* ─── SIDEBAR ─────────────────────────────────────────────────────────────── */
+.sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--bd-subtle);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  z-index: 100;
+}
+
+.sidebar-logo {
+  padding: 22px 20px 18px;
+  border-bottom: 1px solid var(--bd-subtle);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.logo-icon {
+  width: 34px; height: 34px;
+  background: var(--grad-accent);
+  border-radius: var(--r-sm);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 16px var(--ac-glow);
+  flex-shrink: 0;
+}
+.logo-icon svg { width: 18px; height: 18px; }
+.logo-text  { font-size: 14px; font-weight: 700; color: var(--tx-primary); letter-spacing: -.01em; }
+.logo-sub   { font-size: 10px; color: var(--tx-muted); font-family: var(--font-mono); margin-top: 2px; }
+
+.sidebar-section {
+  padding: 20px 12px 6px;
+}
+.sidebar-label {
+  font-size: 9px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .12em; color: var(--tx-muted);
+  padding: 0 8px; margin-bottom: 6px;
+}
+
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: var(--r-sm);
+  font-size: 13px; font-weight: 500; color: var(--tx-secondary);
+  cursor: pointer; transition: all .15s;
+  position: relative;
+  margin-bottom: 2px;
+}
+.nav-item:hover { background: var(--bg-panel); color: var(--tx-primary); }
+.nav-item.active {
+  background: var(--ac-dim);
+  color: var(--ac-light);
+  border: 1px solid rgba(43,111,230,.18);
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 20px;
+  background: var(--ac);
+  border-radius: 0 2px 2px 0;
+}
+.nav-icon { width: 16px; height: 16px; opacity: .7; flex-shrink: 0; }
+.nav-item.active .nav-icon { opacity: 1; }
+.nav-badge {
+  margin-left: auto; font-size: 10px; font-family: var(--font-mono);
+  background: var(--cr-dim); color: var(--cr); border: 1px solid rgba(224,62,62,.2);
+  border-radius: 10px; padding: 1px 7px; font-weight: 500;
+}
+.nav-badge.ok { background: var(--ok-dim); color: var(--ok); border-color: rgba(16,183,106,.2); }
+
+.sidebar-bottom {
+  margin-top: auto;
+  padding: 16px 12px;
+  border-top: 1px solid var(--bd-subtle);
+}
+.env-pill {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg-panel); border: 1px solid var(--bd-default);
+  border-radius: var(--r-md); padding: 10px 12px;
+}
+.env-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0;
+           box-shadow: 0 0 8px var(--ok-ring); animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe {
+  0%,100% { opacity: 1; box-shadow: 0 0 8px var(--ok-ring); }
+  50%      { opacity: .6; box-shadow: 0 0 3px var(--ok-ring); }
+}
+.env-info { flex: 1; }
+.env-name  { font-size: 12px; font-weight: 600; color: var(--tx-primary); }
+.env-sub   { font-size: 10px; color: var(--tx-muted); margin-top: 1px; }
+
+/* ─── MAIN CONTENT ───────────────────────────────────────────────────────── */
+.main {
+  margin-left: var(--sidebar-w);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ─── TOPBAR ─────────────────────────────────────────────────────────────── */
+.topbar {
+  background: var(--grad-header);
+  border-bottom: 1px solid var(--bd-subtle);
+  padding: 0 28px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 50;
+  backdrop-filter: blur(10px);
+}
+.topbar-left { display: flex; flex-direction: column; gap: 2px; }
+.topbar-title { font-size: 16px; font-weight: 700; color: var(--tx-primary); letter-spacing: -.02em; }
+.topbar-path  { font-size: 11px; color: var(--tx-muted); font-family: var(--font-mono); }
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+
+.ai-status {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(16,183,106,.08);
+  border: 1px solid rgba(16,183,106,.18);
+  border-radius: var(--r-md); padding: 7px 14px;
+}
+.ai-pulse {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ok);
+  animation: pulse-ai 2.2s ease-in-out infinite;
+}
+@keyframes pulse-ai {
+  0%,100% { box-shadow: 0 0 0 0 var(--ok-ring); }
+  50%      { box-shadow: 0 0 0 5px transparent; }
+}
+.ai-status-text { font-size: 11px; font-weight: 600; color: var(--ok); }
+.ai-status-sub  { font-size: 10px; color: var(--tx-muted); margin-left: 4px; }
+
+.next-scan {
+  font-size: 11px; font-family: var(--font-mono); color: var(--tx-muted);
+  background: var(--bg-panel); border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-md); padding: 7px 12px;
+}
+.next-scan span { color: var(--ac-light); }
+
+.topbar-btn {
+  width: 36px; height: 36px;
+  background: var(--bg-panel); border: 1px solid var(--bd-default);
+  border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center;
+  color: var(--tx-secondary); transition: all .15s;
+}
+.topbar-btn:hover { border-color: var(--bd-strong); color: var(--tx-primary); }
+
+/* ─── PAGE BODY ──────────────────────────────────────────────────────────── */
+.page-body { padding: 24px 28px 48px; flex: 1; }
+
+/* ─── KPI STRIP ──────────────────────────────────────────────────────────── */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.kpi {
+  background: var(--bg-panel);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-lg);
+  padding: 20px 22px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color .2s, transform .15s;
+}
+.kpi::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.kpi.kpi-neutral::before { background: linear-gradient(90deg, var(--ac), transparent); }
+.kpi.kpi-ok::before      { background: linear-gradient(90deg, var(--ok), transparent); }
+.kpi.kpi-warn::before    { background: linear-gradient(90deg, var(--wa), transparent); }
+.kpi.kpi-crit::before    { background: linear-gradient(90deg, var(--cr), transparent); }
+.kpi:hover { border-color: var(--bd-default); transform: translateY(-1px); }
+
+.kpi-icon {
+  width: 34px; height: 34px; border-radius: var(--r-sm);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 14px; flex-shrink: 0;
+}
+.kpi-icon.blue { background: var(--ac-dim); }
+.kpi-icon.green{ background: var(--ok-dim); }
+.kpi-icon.amber{ background: var(--wa-dim); }
+.kpi-icon.red  { background: var(--cr-dim); }
+.kpi-icon svg  { width: 17px; height: 17px; }
+
+.kpi-val {
+  font-size: 32px; font-weight: 300; font-family: var(--font-mono);
+  line-height: 1; margin-bottom: 4px; letter-spacing: -.02em;
+}
+.kpi-val.ok   { color: var(--ok); }
+.kpi-val.warn { color: var(--wa); }
+.kpi-val.crit { color: var(--cr); }
+.kpi-val.ac   { color: var(--ac-light); }
+.kpi-label { font-size: 11px; font-weight: 500; color: var(--tx-secondary); margin-bottom: 6px; }
+.kpi-sub   { font-size: 10px; color: var(--tx-muted); line-height: 1.5; }
+
+/* ─── SECTION HEADER ─────────────────────────────────────────────────────── */
+.section-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px;
+}
+.section-title {
+  font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--tx-secondary);
+  display: flex; align-items: center; gap: 8px;
+}
+.section-title::before {
+  content: '';
+  display: inline-block;
+  width: 3px; height: 14px;
+  background: var(--ac);
+  border-radius: 2px;
+}
+.filter-row { display: flex; gap: 6px; }
+.pill {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  padding: 5px 12px; border-radius: 20px;
+  border: 1px solid var(--bd-default);
+  background: transparent; color: var(--tx-muted);
+  cursor: pointer; transition: all .15s;
+}
+.pill:hover  { color: var(--tx-secondary); border-color: var(--bd-strong); }
+.pill.active { background: var(--ac-dim); color: var(--ac-light); border-color: rgba(43,111,230,.3); }
+.pill.crit   { background: var(--cr-dim); color: var(--cr); border-color: rgba(224,62,62,.3); }
+.pill.warn   { background: var(--wa-dim); color: var(--wa); border-color: rgba(245,155,30,.3); }
+
+/* ─── SERVER CARDS ───────────────────────────────────────────────────────── */
+.srv-grid { display: flex; flex-direction: column; gap: 10px; }
+
+.srv-card {
+  background: var(--bg-card);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  transition: border-color .2s, box-shadow .2s;
+}
+.srv-card:hover { border-color: var(--bd-default); }
+.srv-card.sev-crit {
+  border-color: rgba(224,62,62,.22);
+  box-shadow: 0 0 0 1px rgba(224,62,62,.07), inset 0 0 30px rgba(224,62,62,.03);
+}
+.srv-card.sev-warn {
+  border-color: rgba(245,155,30,.18);
+  box-shadow: inset 0 0 30px rgba(245,155,30,.02);
+}
+
+/* Card header */
+.card-head {
+  display: grid;
+  grid-template-columns: 46px 1fr auto 240px 88px 32px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.card-head:hover { background: var(--bg-card-hover); }
+
+/* Status indicator — left column */
+.status-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.status-ring {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.status-ring.ok   { background: var(--ok-dim); box-shadow: 0 0 0 1px var(--ok-ring); }
+.status-ring.warn { background: var(--wa-dim); box-shadow: 0 0 0 1px var(--wa-ring); animation: ring-warn 2s ease-in-out infinite; }
+.status-ring.crit { background: var(--cr-dim); box-shadow: 0 0 0 1px var(--cr-ring); animation: ring-crit 1s ease-in-out infinite; }
+@keyframes ring-warn {
+  0%,100% { box-shadow: 0 0 0 1px var(--wa-ring); }
+  50%      { box-shadow: 0 0 0 4px rgba(245,155,30,.10); }
+}
+@keyframes ring-crit {
+  0%,100% { box-shadow: 0 0 0 1px var(--cr-ring); }
+  50%      { box-shadow: 0 0 0 5px rgba(224,62,62,.08); }
+}
+.status-inner { width: 10px; height: 10px; border-radius: 50%; }
+.status-inner.ok   { background: var(--ok); }
+.status-inner.warn { background: var(--wa); }
+.status-inner.crit { background: var(--cr); }
+.srv-num { font-size: 9px; font-family: var(--font-mono); color: var(--tx-muted); }
+
+/* Server info */
+.srv-name { font-size: 14px; font-weight: 600; color: var(--tx-primary); margin-bottom: 3px; letter-spacing: -.01em; }
+.srv-meta { display: flex; align-items: center; gap: 10px; }
+.srv-host { font-size: 11px; font-family: var(--font-mono); color: var(--tx-muted); }
+.sev-badge {
+  font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  padding: 2px 8px; border-radius: 3px;
+}
+.sev-badge.ok   { background: var(--ok-dim); color: var(--ok); }
+.sev-badge.warn { background: var(--wa-dim); color: var(--wa); }
+.sev-badge.crit { background: var(--cr-dim); color: var(--cr); }
+.app-pill {
+  font-size: 9px; font-family: var(--font-mono); font-weight: 500;
+  padding: 2px 7px; border-radius: 3px; border: 1px solid var(--bd-subtle);
+  color: var(--tx-secondary);
+}
+
+/* Arc gauge trio */
+.gauge-trio { display: flex; gap: 8px; align-items: center; }
+.gauge-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.gauge-svg  { overflow: visible; }
+.gauge-lbl  { font-size: 8px; font-family: var(--font-mono); color: var(--tx-muted); text-transform: uppercase; letter-spacing: .08em; }
+
+/* Mini sparkline */
+.spark-col { display: flex; align-items: flex-end; gap: 1.5px; height: 30px; }
+.spark-b   { flex: 1; min-width: 3px; border-radius: 1px 1px 0 0; }
+
+/* Chevron */
+.chev { font-size: 13px; color: var(--tx-muted); transition: transform .2s; user-select: none; flex-shrink: 0; }
+.chev.open { transform: rotate(90deg); }
+
+/* ─── DETAIL PANEL ───────────────────────────────────────────────────────── */
+.card-detail { display: none; border-top: 1px solid var(--bd-subtle); }
+.card-detail.open { display: block; }
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto auto;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+/* Big metric row */
+.big-metrics {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.bm {
+  background: var(--bg-panel-hi);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  display: flex; align-items: center; gap: 14px;
+}
+.bm-arc { flex-shrink: 0; }
+.bm-info {}
+.bm-val  { font-size: 24px; font-weight: 300; font-family: var(--font-mono); line-height: 1; margin-bottom: 3px; letter-spacing: -.02em; }
+.bm-val.ok   { color: var(--ok); }
+.bm-val.warn { color: var(--wa); }
+.bm-val.crit { color: var(--cr); }
+.bm-lbl  { font-size: 10px; color: var(--tx-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; }
+.bm-trend{ font-size: 10px; font-family: var(--font-mono); color: var(--tx-muted); margin-top: 4px; }
+
+/* Chart panel */
+.chart-panel {
+  grid-column: 1 / -1;
+  background: var(--bg-panel-hi);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-lg);
+  padding: 18px;
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px;
+}
+.panel-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; color: var(--tx-secondary);
+}
+.legend-row { display: flex; gap: 14px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; font-family: var(--font-mono); color: var(--tx-muted); }
+.legend-dot  { width: 7px; height: 7px; border-radius: 50%; }
+
+/* AI Panel */
+.ai-panel {
+  background: var(--bg-panel-hi);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-lg);
+  padding: 16px 18px;
+  position: relative;
+  overflow: hidden;
+}
+.ai-panel::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+}
+.ai-panel.ok::before   { background: var(--grad-ok); }
+.ai-panel.warn::before { background: var(--grad-wa); }
+.ai-panel.crit::before { background: var(--grad-cr); }
+.ai-panel.neutral::before { background: var(--grad-accent); }
+
+.ai-eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px;
+}
+.ai-badge {
+  font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
+  padding: 3px 8px; border-radius: 3px;
+  background: var(--ac-dim); color: var(--ac-light);
+  border: 1px solid rgba(43,111,230,.2);
+}
+.ai-conf { font-size: 10px; font-family: var(--font-mono); color: var(--tx-muted); }
+.ai-root {
+  font-size: 12.5px; line-height: 1.65; color: var(--tx-primary);
+  margin-bottom: 12px;
+}
+.ai-action-box {
+  background: rgba(0,0,0,.2);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  font-size: 11px; font-family: var(--font-mono); color: var(--tx-secondary);
+  border-left: 2px solid var(--ok);
+  line-height: 1.6;
+}
+.ai-action-box.warn { border-left-color: var(--wa); }
+.ai-action-box.crit { border-left-color: var(--cr); }
+.ai-action-label { font-size: 9px; text-transform: uppercase; letter-spacing: .1em; color: var(--tx-muted); margin-bottom: 4px; font-weight: 600; }
+
+/* Log panel */
+.log-panel {
+  background: var(--bg-panel-hi);
+  border: 1px solid var(--bd-subtle);
+  border-radius: var(--r-lg);
+  padding: 16px 18px;
+}
+.log-entry {
+  display: grid;
+  grid-template-columns: 42px 48px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255,255,255,.03);
+  font-family: var(--font-mono); font-size: 11px;
+}
+.log-entry:last-child { border: none; }
+.log-time { color: var(--tx-muted); }
+.log-lvl {
+  font-size: 9px; font-weight: 700;
+  padding: 2px 6px; border-radius: 3px;
+  text-align: center;
+  letter-spacing: .05em;
+}
+.log-lvl.AUTO  { background: var(--ok-dim); color: var(--ok); }
+.log-lvl.ALERT { background: var(--cr-dim); color: var(--cr); }
+.log-lvl.WARN  { background: var(--wa-dim); color: var(--wa); }
+.log-lvl.INFO  { background: var(--ac-dim); color: var(--ac-light); }
+.log-msg { color: var(--tx-secondary); line-height: 1.5; }
+
+/* Action bar */
+.action-bar {
+  grid-column: 1 / -1;
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding-top: 4px;
+}
+.act {
+  font-size: 12px; font-weight: 500;
+  padding: 8px 16px; border-radius: var(--r-sm);
+  border: 1px solid var(--bd-default);
+  background: transparent; color: var(--tx-secondary);
+  transition: all .15s; display: flex; align-items: center; gap: 7px;
+}
+.act:hover { background: var(--bg-panel-hi); border-color: var(--bd-strong); color: var(--tx-primary); }
+.act.act-primary {
+  background: var(--ac-dim); border-color: rgba(43,111,230,.3);
+  color: var(--ac-light);
+}
+.act.act-primary:hover { background: rgba(43,111,230,.2); }
+.act.act-danger {
+  background: var(--cr-dim); border-color: rgba(224,62,62,.3);
+  color: var(--cr);
+}
+.act svg { width: 14px; height: 14px; opacity: .8; }
+
+/* ─── GLOBAL SCROLLBAR ───────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bd-default); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--bd-strong); }
+
+/* ─── TOAST ──────────────────────────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 999;
+  background: var(--bg-panel-hi); border: 1px solid var(--bd-default);
+  border-radius: var(--r-md); padding: 12px 16px;
+  font-size: 12px; color: var(--tx-secondary);
+  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+  transform: translateY(8px); opacity: 0;
+  transition: all .25s; pointer-events: none;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast strong { color: var(--ok); }
+
+/* ─── RESPONSIVE ─────────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  :root { --sidebar-w: 60px; }
+  .logo-text, .logo-sub, .nav-item span, .sidebar-label, .env-info { display: none; }
+  .nav-item { justify-content: center; padding: 10px; }
+  .nav-item.active::before { left: -60px; }
+  .env-pill { justify-content: center; }
+  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .card-head { grid-template-columns: 40px 1fr auto 32px; }
+  .card-head > *:nth-child(4),
+  .card-head > *:nth-child(5) { display: none; }
+  .big-metrics { grid-template-columns: repeat(2,1fr); }
+  .detail-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .kpi-strip { grid-template-columns: 1fr 1fr; }
+  .main { margin-left: 60px; }
+}
+
+/* ─── REDUCED MOTION ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════ SIDEBAR ═══════ -->
+<aside class="sidebar" role="navigation" aria-label="Main navigation">
+  <div class="sidebar-logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">NexusOps</div>
+      <div class="logo-sub">v2.4.1</div>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-label">Monitor</div>
+    <div class="nav-item active">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      <span>Dashboard</span>
+      <span class="nav-badge">1</span>
+    </div>
+    <div class="nav-item">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span>Metrics</span>
+    </div>
+    <div class="nav-item">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75v-.7V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
+      <span>Alerts</span>
+      <span class="nav-badge">2</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-label">Manage</div>
+    <div class="nav-item">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586"/></svg>
+      <span>Runbooks</span>
+    </div>
+    <div class="nav-item">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+      <span>Team</span>
+    </div>
+    <div class="nav-item">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Settings</span>
+    </div>
+  </div>
+
+  <div class="sidebar-bottom">
+    <div class="env-pill">
+      <div class="env-dot"></div>
+      <div class="env-info">
+        <div class="env-name">UAT</div>
+        <div class="env-sub">6 servers · active</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ═══════════════════════════════════════════════════════ MAIN ══════════ -->
+<div class="main">
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-title">Server Health Dashboard</div>
+      <div class="topbar-path">nexusops / uat-environment / all-servers</div>
+    </div>
+    <div class="topbar-right">
+      <div class="ai-status">
+        <div class="ai-pulse"></div>
+        <span class="ai-status-text">AI Remediation Active</span>
+        <span class="ai-status-sub">· Claude Sonnet 4.6</span>
+      </div>
+      <div class="next-scan">
+        Next scan <span id="countdown">7 min 43 sec</span>
+      </div>
+      <button class="topbar-btn" title="Refresh now" onclick="showToast('Manual scan triggered')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button class="topbar-btn" title="Notification settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Page body -->
+  <main class="page-body">
+
+    <!-- KPI strip -->
+    <div class="kpi-strip">
+      <div class="kpi kpi-neutral">
+        <div class="kpi-icon blue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#5B9AFF" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </div>
+        <div class="kpi-val ac">6</div>
+        <div class="kpi-label">Applications monitored</div>
+        <div class="kpi-sub">4 healthy · 1 warning · 1 critical</div>
+      </div>
+      <div class="kpi kpi-ok">
+        <div class="kpi-icon green">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#10B76A" stroke-width="2" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="kpi-val ok">7</div>
+        <div class="kpi-label">AI auto-fixes today</div>
+        <div class="kpi-sub">~3.8 hrs saved vs manual process</div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-icon amber">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#F59B1E" stroke-width="2" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </div>
+        <div class="kpi-val warn">2</div>
+        <div class="kpi-label">Alerts dispatched</div>
+        <div class="kpi-sub">1 escalated to on-call · 1 Slack</div>
+      </div>
+      <div class="kpi kpi-ok">
+        <div class="kpi-icon green">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#10B76A" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div class="kpi-val ok">2 min</div>
+        <div class="kpi-label">Mean detection time</div>
+        <div class="kpi-sub">vs ~40 min manual · 95% faster</div>
+      </div>
+    </div>
+
+    <!-- Server list -->
+    <div class="section-bar">
+      <div class="section-title">Application Servers</div>
+      <div class="filter-row">
+        <button class="pill active" onclick="filterSrv('all',this)">All (6)</button>
+        <button class="pill crit"   onclick="filterSrv('sev-crit',this)">Critical (1)</button>
+        <button class="pill warn"   onclick="filterSrv('sev-warn',this)">Warning (1)</button>
+        <button class="pill"        onclick="filterSrv('sev-ok',this)">Healthy (4)</button>
+      </div>
+    </div>
+
+    <div class="srv-grid" id="srv-grid">
+    
+    
+    
+    <article class="srv-card sev-critical" id="card-app01" data-sev="sev-critical">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app01')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring critical">
+            <div class="status-inner critical"></div>
+          </div>
+          <div class="srv-num">01</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">Payment Gateway</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app01.internal</span>
+            <span class="sev-badge critical">Healthy</span>
+            <span class="app-pill">DEGRADED</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">12d 4h 31m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#E03E3E" stroke-width="3.5"
+                      stroke-dasharray="94.5 6.0"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #E03E3E66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#E03E3E"
+                    font-family="IBM Plex Mono, monospace">94%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#F59B1E" stroke-width="3.5"
+                      stroke-dasharray="78.4 22.1"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #F59B1E66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#F59B1E"
+                    font-family="IBM Plex Mono, monospace">78%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="55.3 45.2"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">55%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:16px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:16px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev open" id="chev-app01">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail open" id="det-app01">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#E03E3E" stroke-width="4"
+                          stroke-dasharray="118.1 7.5"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #E03E3E55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#E03E3E" font-family="IBM Plex Mono,monospace">94%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val crit">94<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ⚠ Critical threshold
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#F59B1E" stroke-width="4"
+                          stroke-dasharray="98.0 27.6"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #F59B1E55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#F59B1E" font-family="IBM Plex Mono,monospace">78%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val warn">78<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  △ Warning threshold
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="69.1 56.5"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">55%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">55<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="52.8 72.9"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">42%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">42<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app01" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel critical">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">92% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">Runaway Java process PID 18042 consuming 67% CPU. Pattern matches Nov 14 connection pool leak incident.</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:12px">
+              <span>auto_fixable: true</span>
+              <span>·</span>
+              <span>escalate: true</span>
+              <span>·</span>
+              <span>action: kill_process</span>
+            </div>
+            
+            <div class="ai-action-box ">
+              <div class="ai-action-label">Action taken</div>
+              Killed PID 18042 · restarted payment-service · heap dump saved
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:14</span>
+              <span class="log-lvl AUTO">AUTO</span>
+              <span class="log-msg">Killed PID 18042 (java) — 67% CPU consumed</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:14</span>
+              <span class="log-lvl AUTO">AUTO</span>
+              <span class="log-msg">Restarted payment-service.service</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:12</span>
+              <span class="log-lvl ALERT">ALERT</span>
+              <span class="log-msg">CPU crossed 90% threshold — Slack alert sent</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:08</span>
+              <span class="log-lvl WARN">WARN</span>
+              <span class="log-msg">CPU trending up: 72% → 88% in 8 min</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">08:50</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Scheduled health check passed</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on Payment Gateway…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for Payment Gateway')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+            <button class="act act-danger" onclick="showToast('Escalating Payment Gateway to on-call team…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              Escalate to On-Call
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    
+    
+    <article class="srv-card sev-warn" id="card-app02" data-sev="sev-warn">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app02')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring warn">
+            <div class="status-inner warn"></div>
+          </div>
+          <div class="srv-num">02</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">User Auth Service</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app02.internal</span>
+            <span class="sev-badge warn">Warning</span>
+            <span class="app-pill">RUNNING</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">8d 17h 02m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="61.3 39.2"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">61%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#F59B1E" stroke-width="3.5"
+                      stroke-dasharray="82.4 18.1"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #F59B1E66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#F59B1E"
+                    font-family="IBM Plex Mono, monospace">82%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#F59B1E" stroke-width="3.5"
+                      stroke-dasharray="87.5 13.1"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #F59B1E66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#F59B1E"
+                    font-family="IBM Plex Mono, monospace">87%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev open" id="chev-app02">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail open" id="det-app02">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="76.7 49.0"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">61%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">61<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#F59B1E" stroke-width="4"
+                          stroke-dasharray="103.0 22.6"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #F59B1E55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#F59B1E" font-family="IBM Plex Mono,monospace">82%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val warn">82<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  △ Warning threshold
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#F59B1E" stroke-width="4"
+                          stroke-dasharray="109.3 16.3"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #F59B1E55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#F59B1E" font-family="IBM Plex Mono,monospace">87%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val warn">87<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  △ Warning threshold
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="22.6 103.0"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">18%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">18<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app02" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel warn">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">88% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">Disk /var at 87% — projected to hit 95% in ~4 hrs at current log growth rate (2.3 GB/day).</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:12px">
+              <span>auto_fixable: true</span>
+              <span>·</span>
+              <span>escalate: false</span>
+              <span>·</span>
+              <span>action: disk_cleanup</span>
+            </div>
+            
+            <div class="ai-action-box warn">
+              <div class="ai-action-label">Action taken</div>
+              Compressed rotated logs — freed 4.2 GB · disk now at 68%
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:10</span>
+              <span class="log-lvl AUTO">AUTO</span>
+              <span class="log-msg">Compressed /var/log/auth/*.gz.1 — freed 4.2 GB</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:05</span>
+              <span class="log-lvl WARN">WARN</span>
+              <span class="log-msg">Disk /var at 87% — approaching threshold</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">08:50</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Memory at 82% — within acceptable range</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">08:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Scheduled health check passed</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on User Auth Service…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for User Auth Service')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+            <button class="act act-danger" onclick="showToast('Escalating User Auth Service to on-call team…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              Escalate to On-Call
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    
+    
+    <article class="srv-card sev-ok" id="card-app03" data-sev="sev-ok">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app03')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring ok">
+            <div class="status-inner ok"></div>
+          </div>
+          <div class="srv-num">03</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">Reporting Engine</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app03.internal</span>
+            <span class="sev-badge ok">Healthy</span>
+            <span class="app-pill">RUNNING</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">21d 3h 14m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="34.2 66.4"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">34%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="51.3 49.3"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">51%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="42.2 58.3"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">42%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:21px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:20px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev " id="chev-app03">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail " id="det-app03">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="42.7 82.9"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">34%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">34<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="64.1 61.6"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">51%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">51<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="52.8 72.9"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">42%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">42<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="35.2 90.5"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">28%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">28<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app03" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel neutral">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">97% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">All metrics within normal baselines. Nightly batch ran at 02:00, completed in 18 min — 14% faster than last week.</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:0">
+              <span>auto_fixable: false</span>
+              <span>·</span>
+              <span>escalate: false</span>
+              <span>·</span>
+              <span>action: none</span>
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">02:18</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Nightly batch completed — 18 min (avg 21 min)</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">02:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Nightly batch started</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">00:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Scheduled health check passed</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on Reporting Engine…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for Reporting Engine')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    
+    
+    <article class="srv-card sev-ok" id="card-app04" data-sev="sev-ok">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app04')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring ok">
+            <div class="status-inner ok"></div>
+          </div>
+          <div class="srv-num">04</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">Inventory API</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app04.internal</span>
+            <span class="sev-badge ok">Healthy</span>
+            <span class="app-pill">RUNNING</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">5d 9h 47m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="22.1 78.4"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">22%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="44.2 56.3"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">44%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="31.2 69.4"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">31%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:21px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:21px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:20px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:16px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:16px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:19px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev " id="chev-app04">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail " id="det-app04">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="27.6 98.0"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">22%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">22<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="55.3 70.4"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">44%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">44<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="39.0 86.7"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">31%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">31<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="18.8 106.8"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">15%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">15<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app04" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel neutral">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">95% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">Stable. Network throughput 12% above 3-day average — correlates with expected morning traffic ramp.</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:0">
+              <span>auto_fixable: false</span>
+              <span>·</span>
+              <span>escalate: false</span>
+              <span>·</span>
+              <span>action: none</span>
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Health check passed — all endpoints responding</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">08:30</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Traffic ramp detected — within normal bounds</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on Inventory API…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for Inventory API')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    
+    
+    <article class="srv-card sev-ok" id="card-app05" data-sev="sev-ok">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app05')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring ok">
+            <div class="status-inner ok"></div>
+          </div>
+          <div class="srv-num">05</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">Notification Service</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app05.internal</span>
+            <span class="sev-badge ok">Healthy</span>
+            <span class="app-pill">RUNNING</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">14d 22h 05m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="18.1 82.4"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">18%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="39.2 61.3"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">39%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="28.1 72.4"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">28%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:20px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:16px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:15px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:17px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:18px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:21px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev " id="chev-app05">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail " id="det-app05">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="22.6 103.0"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">18%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">18<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="49.0 76.7"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">39%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">39<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="35.2 90.5"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">28%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">28<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="69.1 56.5"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">55%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">55<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app05" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel neutral">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">99% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">All clear. Email queue depth 0. SMS queue 12 items processing normally. Uptime 99.97% this week.</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:0">
+              <span>auto_fixable: false</span>
+              <span>·</span>
+              <span>escalate: false</span>
+              <span>·</span>
+              <span>action: none</span>
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Health check passed — queue depth 12</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">06:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Daily queue flush completed</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on Notification Service…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for Notification Service')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    
+    
+    <article class="srv-card sev-ok" id="card-app06" data-sev="sev-ok">
+
+      <!-- Card header -->
+      <div class="card-head" onclick="toggleCard('app06')">
+
+        <!-- Status column -->
+        <div class="status-col">
+          <div class="status-ring ok">
+            <div class="status-inner ok"></div>
+          </div>
+          <div class="srv-num">06</div>
+        </div>
+
+        <!-- Server name -->
+        <div>
+          <div class="srv-name">Data Pipeline</div>
+          <div class="srv-meta">
+            <span class="srv-host">uat-app06.internal</span>
+            <span class="sev-badge ok">Healthy</span>
+            <span class="app-pill">RUNNING</span>
+          </div>
+        </div>
+
+        <!-- Severity badge / uptime -->
+        <div style="text-align:right">
+          <div style="font-size:11px;font-family:var(--font-mono);color:var(--tx-muted)">Uptime</div>
+          <div style="font-size:12px;font-weight:500;color:var(--tx-secondary);font-family:var(--font-mono)">3d 6h 18m</div>
+        </div>
+
+        <!-- Arc gauge trio: CPU / Mem / Disk -->
+        <div class="gauge-trio">
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="45.2 55.3"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">45%</text>
+            </svg>
+            <div class="gauge-lbl">CPU</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="62.3 38.2"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">62%</text>
+            </svg>
+            <div class="gauge-lbl">MEM</div>
+          </div>
+          
+          
+          
+          
+          
+          <div class="gauge-item">
+            <svg class="gauge-svg" width="52" height="52" viewBox="0 0 52 52">
+              <!-- Track -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="3.5"
+                      stroke-dasharray="100.53088" stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"/>
+              <!-- Fill -->
+              <circle cx="26" cy="26" r="16" fill="none" stroke="#10B76A" stroke-width="3.5"
+                      stroke-dasharray="58.3 42.2"
+                      stroke-dashoffset="0"
+                      transform="rotate(-90 26 26)"
+                      stroke-linecap="round"
+                      style="filter:drop-shadow(0 0 3px #10B76A66)"/>
+              <text x="26" y="30" text-anchor="middle"
+                    font-size="10" font-weight="500" fill="#10B76A"
+                    font-family="IBM Plex Mono, monospace">58%</text>
+            </svg>
+            <div class="gauge-lbl">DSK</div>
+          </div>
+          
+        </div>
+
+        <!-- Sparkline -->
+        <div class="spark-col">
+          
+          
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:22px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:24px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:23px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:27px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:28px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:26px;background:rgba(255,255,255,.12);opacity:0.7"></div>
+          
+          
+          
+          <div class="spark-b" style="height:25px;background:#10B76A;opacity:1"></div>
+          
+        </div>
+
+        <!-- Chevron -->
+        <div class="chev " id="chev-app06">›</div>
+      </div>
+
+      <!-- Detail panel -->
+      <div class="card-detail " id="det-app06">
+        <div class="detail-grid">
+
+          <!-- Big metric cards -->
+          <div class="big-metrics">
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="56.5 69.1"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">45%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">45<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">CPU Usage</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="77.9 47.8"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">62%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">62<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Memory</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="72.9 52.8"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">58%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">58<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Disk Space</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+            
+            
+            
+            
+            <div class="bm">
+              <div class="bm-arc">
+                <svg width="56" height="56" viewBox="0 0 56 56">
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="4" stroke-dasharray="125.7" transform="rotate(-90 28 28)"/>
+                  <circle cx="28" cy="28" r="20" fill="none" stroke="#10B76A" stroke-width="4"
+                          stroke-dasharray="90.5 35.2"
+                          transform="rotate(-90 28 28)" stroke-linecap="round"
+                          style="filter:drop-shadow(0 0 4px #10B76A55)"/>
+                  <text x="28" y="32" text-anchor="middle" font-size="10.5" font-weight="500"
+                        fill="#10B76A" font-family="IBM Plex Mono,monospace">72%</text>
+                </svg>
+              </div>
+              <div class="bm-info">
+                <div class="bm-val ok">72<span style="font-size:14px;color:var(--tx-muted)">%</span></div>
+                <div class="bm-lbl">Network I/O</div>
+                <div class="bm-trend">
+                  ✓ Within normal
+                </div>
+              </div>
+            </div>
+            
+          </div>
+
+          <!-- 24h chart -->
+          <div class="chart-panel" style="grid-column:1/-1">
+            <div class="panel-head">
+              <div class="panel-title">24-hour metric history</div>
+              <div class="legend-row">
+                <div class="legend-item"><div class="legend-dot" style="background:#E03E3E"></div>CPU</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F59B1E"></div>Memory</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#5B9AFF"></div>Disk</div>
+                <div class="legend-item" style="margin-left:4px;border-left:1px solid var(--bd-subtle);padding-left:12px">
+                  <div style="width:16px;height:1px;background:rgba(245,155,30,.5);border-top:1px dashed rgba(245,155,30,.5)"></div>
+                  <span style="margin-left:5px">warn 80%</span>
+                </div>
+              </div>
+            </div>
+            <canvas id="chart-app06" height="100"></canvas>
+          </div>
+
+          <!-- AI panel -->
+          <div class="ai-panel neutral">
+            <div class="ai-eyebrow">
+              <span class="ai-badge">◈ AI Diagnosis</span>
+              <span class="ai-conf">94% confidence · Claude Sonnet 4.6</span>
+            </div>
+            <div class="ai-root">Pipeline throughput 1.2M records/hr — 8% above SLA minimum. Network elevated at 72% reflecting large ingestion job.</div>
+            <div style="display:flex;gap:12px;font-size:10px;font-family:var(--font-mono);color:var(--tx-muted);margin-bottom:0">
+              <span>auto_fixable: false</span>
+              <span>·</span>
+              <span>escalate: false</span>
+              <span>·</span>
+              <span>action: none</span>
+            </div>
+            
+          </div>
+
+          <!-- Log panel -->
+          <div class="log-panel">
+            <div class="panel-head">
+              <div class="panel-title">Event log</div>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">09:10</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Throughput 1.2M rec/hr — above SLA floor</span>
+            </div>
+            
+            <div class="log-entry">
+              <span class="log-time">08:00</span>
+              <span class="log-lvl INFO">INFO</span>
+              <span class="log-msg">Large ingestion job started (est. 4 hr)</span>
+            </div>
+            
+          </div>
+
+          <!-- Action bar -->
+          <div class="action-bar">
+            <button class="act act-primary" onclick="showToast('Running AI diagnosis on Data Pipeline…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+              Deep AI Diagnosis
+            </button>
+            <button class="act" onclick="showToast('Loading 24h history…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              24h History
+            </button>
+            <button class="act" onclick="showToast('Fetching runbooks…')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108"/></svg>
+              Suggest Runbook
+            </button>
+            <button class="act" onclick="showToast('Scan triggered for Data Pipeline')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Force Scan Now
+            </button>
+            
+          </div>
+
+        </div><!-- /detail-grid -->
+      </div><!-- /card-detail -->
+
+    </article>
+    
+    </div><!-- /srv-grid -->
+
+  </main>
+</div><!-- /main -->
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Chart data from Jinja2 -->
+<script>
+const CHART_DATA = {
+  
+  "app01": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [58.0, 63.3, 63.8, 63.7, 62.8, 64.3, 63.6, 60.6, 57.7, 56.9, 56.1, 57.7, 58.2, 54.1, 55.4, 58.8, 61.9, 63.4, 62.0, 63.5, 91.6, 64.4, 63.4, 60.6],
+    mem:    [69.3, 69.6, 70.6, 75.1, 75.9, 72.1, 74.8, 72.4, 72.1, 67.5, 65.7, 65.1, 64.4, 68.6, 66.3, 67.9, 71.6, 74.2, 74.7, 73.0, 72.0, 73.8, 73.7, 71.5],
+    disk:   [49.4, 50.5, 53.7, 55.4, 52.1, 53.8, 54.0, 51.9, 51.3, 47.9, 46.1, 48.5, 45.0, 47.2, 45.9, 47.8, 48.6, 51.2, 51.4, 52.9, 54.8, 53.6, 54.1, 51.0]
+  },
+  
+  "app02": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [56.2, 56.5, 60.0, 60.3, 59.4, 59.5, 56.4, 56.4, 56.2, 54.0, 49.7, 50.6, 51.4, 52.3, 50.1, 53.8, 55.1, 55.1, 57.1, 60.5, 58.5, 59.9, 55.3, 54.6],
+    mem:    [77.7, 79.2, 78.8, 83.7, 83.0, 80.5, 81.8, 79.1, 79.3, 75.4, 75.7, 72.1, 74.6, 72.1, 77.4, 79.1, 79.7, 78.0, 82.6, 81.7, 82.2, 83.7, 81.8, 81.2],
+    disk:   [79.5, 82.2, 81.5, 81.8, 81.7, 82.3, 84.9, 83.2, 78.5, 80.0, 75.7, 77.5, 78.1, 77.1, 76.2, 76.5, 78.4, 79.9, 99, 82.9, 84.0, 84.5, 82.1, 81.6]
+  },
+  
+  "app03": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [29.6, 32.3, 32.9, 33.3, 34.1, 34.6, 34.6, 31.1, 30.5, 28.5, 25.5, 25.1, 25.0, 27.3, 26.2, 28.2, 29.7, 33.5, 34.5, 35.7, 35.4, 32.3, 33.9, 31.7],
+    mem:    [49.2, 49.3, 49.5, 52.3, 51.2, 49.4, 52.0, 48.4, 45.7, 44.1, 46.1, 42.5, 46.0, 43.1, 44.7, 47.8, 48.3, 50.6, 51.0, 53.9, 52.7, 49.2, 52.3, 49.1],
+    disk:   [41.8, 40.7, 41.9, 42.6, 44.8, 41.4, 43.6, 43.0, 37.4, 37.2, 38.2, 35.3, 36.3, 35.5, 37.2, 39.9, 38.9, 42.5, 42.9, 41.6, 45.8, 44.3, 40.3, 43.2]
+  },
+  
+  "app04": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [21.2, 19.5, 22.2, 24.4, 22.2, 23.4, 24.0, 21.9, 20.4, 19.2, 15.8, 16.4, 15.7, 16.7, 15.2, 18.5, 21.9, 23.8, 25.1, 26.0, 22.2, 23.2, 24.0, 23.0],
+    mem:    [40.4, 45.9, 44.5, 47.1, 46.4, 43.5, 44.0, 41.0, 40.1, 38.7, 38.5, 39.6, 36.9, 39.5, 38.1, 40.8, 44.2, 46.0, 45.7, 46.4, 43.7, 45.9, 42.0, 44.5],
+    disk:   [31.0, 30.0, 33.1, 32.3, 33.2, 34.3, 31.4, 32.2, 30.1, 27.6, 26.6, 24.2, 26.8, 23.9, 26.1, 28.3, 30.5, 32.6, 34.4, 30.5, 32.6, 34.0, 32.8, 30.6]
+  },
+  
+  "app05": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [17.7, 17.7, 18.4, 20.7, 18.9, 21.8, 21.6, 19.6, 18.4, 16.5, 14.5, 13.3, 12.3, 14.7, 13.8, 14.5, 19.5, 17.7, 19.2, 19.2, 22.1, 20.4, 19.0, 17.0],
+    mem:    [36.2, 38.3, 38.5, 42.2, 41.3, 42.4, 39.1, 39.7, 35.8, 33.7, 32.2, 31.5, 33.3, 32.6, 35.4, 37.2, 35.9, 38.2, 38.1, 38.8, 42.2, 39.4, 37.2, 37.7],
+    disk:   [27.5, 30.5, 28.2, 30.7, 31.6, 31.0, 28.4, 28.0, 24.9, 22.9, 24.7, 21.4, 23.1, 23.9, 26.8, 24.3, 25.4, 30.1, 29.1, 29.4, 29.5, 28.8, 29.2, 29.8]
+  },
+  
+  "app06": {
+    labels: [&#34;07:23&#34;, &#34;08:23&#34;, &#34;09:23&#34;, &#34;10:23&#34;, &#34;11:23&#34;, &#34;12:23&#34;, &#34;13:23&#34;, &#34;14:23&#34;, &#34;15:23&#34;, &#34;16:23&#34;, &#34;17:23&#34;, &#34;18:23&#34;, &#34;19:23&#34;, &#34;20:23&#34;, &#34;21:23&#34;, &#34;22:23&#34;, &#34;23:23&#34;, &#34;00:23&#34;, &#34;01:23&#34;, &#34;02:23&#34;, &#34;03:23&#34;, &#34;04:23&#34;, &#34;05:23&#34;, &#34;06:23&#34;],
+    cpu:    [42.4, 42.6, 43.8, 44.6, 43.9, 46.0, 45.1, 43.8, 42.0, 40.2, 39.5, 37.1, 38.7, 40.0, 39.3, 43.2, 43.6, 42.2, 44.6, 45.4, 46.2, 46.4, 43.8, 42.3],
+    mem:    [60.8, 58.4, 62.1, 62.1, 65.3, 61.3, 62.9, 60.5, 58.8, 59.3, 58.0, 55.9, 57.0, 57.2, 54.1, 57.9, 57.6, 59.0, 61.7, 63.5, 62.2, 61.5, 62.1, 61.3],
+    disk:   [55.5, 55.6, 59.4, 58.2, 58.1, 61.0, 58.5, 54.9, 56.5, 54.2, 50.7, 52.4, 52.9, 49.1, 52.7, 53.6, 55.2, 55.8, 58.7, 60.5, 61.3, 56.8, 57.3, 53.7]
+  },
+  
+};
+</script>
+
+<script>
+/* ─── Chart.js global defaults ───────────────────────────────────────────── */
+Chart.defaults.color          = '#3D4F66';
+Chart.defaults.borderColor    = 'rgba(255,255,255,.05)';
+Chart.defaults.font.family    = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size      = 9;
+
+const warnPlugin = {
+  id: 'warnLine',
+  afterDraw(chart) {
+    const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245,155,30,.35)';
+    ctx.lineWidth   = 1;
+    ctx.setLineDash([5, 4]);
+    const yp = y.getPixelForValue(80);
+    ctx.beginPath(); ctx.moveTo(left, yp); ctx.lineTo(right, yp); ctx.stroke();
+    ctx.fillStyle = 'rgba(245,155,30,.55)';
+    ctx.font = '9px IBM Plex Mono, monospace';
+    ctx.fillText('warn 80%', right - 56, yp - 5);
+    ctx.restore();
+  }
+};
+
+function buildChart(id) {
+  const ctx = document.getElementById('chart-' + id);
+  if (!ctx || ctx._built) return;
+  ctx._built = true;
+  const d = CHART_DATA[id];
+
+  new Chart(ctx, {
+    type: 'line',
+    plugins: [warnPlugin],
+    data: {
+      labels: d.labels,
+      datasets: [
+        { label: 'CPU',  data: d.cpu,  borderColor: '#E03E3E', backgroundColor: 'rgba(224,62,62,.08)',   borderWidth: 1.5, pointRadius: 0, fill: true, tension: .4 },
+        { label: 'Mem',  data: d.mem,  borderColor: '#F59B1E', backgroundColor: 'rgba(245,155,30,.06)',  borderWidth: 1.5, pointRadius: 0, fill: true, tension: .4 },
+        { label: 'Disk', data: d.disk, borderColor: '#5B9AFF', backgroundColor: 'rgba(91,154,255,.05)',  borderWidth: 1.5, pointRadius: 0, fill: true, tension: .4 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 700, easing: 'easeOutQuart' },
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, color: '#3D4F66' }, grid: { color: 'rgba(255,255,255,.04)' } },
+        y: { min: 0, max: 100,
+             ticks: { callback: v => v + '%', color: '#3D4F66', stepSize: 25 },
+             grid: { color: 'rgba(255,255,255,.04)' } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#111827',
+          borderColor: 'rgba(255,255,255,.1)', borderWidth: 1,
+          titleColor: '#7A8FA8', bodyColor: '#EEF2F8',
+          padding: 10, cornerRadius: 6,
+          callbacks: { label: c => `  ${c.dataset.label}: ${c.parsed.y}%` }
+        }
+      }
+    }
+  });
+}
+
+/* ─── Toggle card ────────────────────────────────────────────────────────── */
+function toggleCard(id) {
+  const det  = document.getElementById('det-' + id);
+  const chev = document.getElementById('chev-' + id);
+  const open = det.classList.toggle('open');
+  chev.classList.toggle('open', open);
+  if (open) { requestAnimationFrame(() => buildChart(id)); }
+}
+
+/* Build charts for initially-open cards */
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.card-detail.open').forEach(det => {
+    buildChart(det.id.replace('det-', ''));
+  });
+});
+
+/* ─── Filter ─────────────────────────────────────────────────────────────── */
+function filterSrv(cls, btn) {
+  document.querySelectorAll('.pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.srv-card').forEach(c => {
+    c.style.display = (cls === 'all' || c.dataset.sev === cls) ? '' : 'none';
+  });
+}
+
+/* ─── Toast ──────────────────────────────────────────────────────────────── */
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerHTML = '<strong>✓</strong> ' + msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+/* ─── Countdown ──────────────────────────────────────────────────────────── */
+let secs = 480;
+const cdEl = document.getElementById('countdown');
+setInterval(() => {
+  secs = secs > 0 ? secs - 1 : 600;
+  const m = Math.floor(secs / 60), s = secs % 60;
+  if (cdEl) cdEl.textContent = m + ':' + String(s).padStart(2, '0');
+}, 1000);
+</script>
+</body>
+</html>
